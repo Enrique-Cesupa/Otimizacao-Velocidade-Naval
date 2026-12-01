@@ -8,14 +8,25 @@
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans">
   <div class="max-w-6xl mx-auto p-6">
-    <header class="mb-8 border-b pb-4">
-      <h1 class="text-3xl font-bold text-slate-900">NavOpt — Otimização de Velocidade de Navegação</h1>
-      <p class="text-slate-600">Decisão baseada em Cálculo Diferencial (SymPy) para redução de custos operacionais e combustível.</p>
+    <header class="mb-8 border-b pb-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <h1 class="text-3xl font-bold text-slate-900">NavOpt — Otimização de Velocidade de Navegação</h1>
+        <p class="text-slate-600">Decisão baseada em Cálculo Diferencial (SymPy) para redução de custos operacionais.</p>
+      </div>
+      <div class="flex gap-2">
+        <a href="/api/exportar/csv" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition">
+          ⬇ Exportar Dados (CSV)
+        </a>
+        <label class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg cursor-pointer transition">
+          ⬆ Importar Cenários (JSON)
+          <input type="file" id="inputImportarJson" accept=".json" class="hidden">
+        </label>
+      </div>
     </header>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Formulário -->
-      <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+      <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 h-fit">
         <h2 class="text-lg font-semibold mb-4 text-blue-900">Parâmetros da Viagem</h2>
         <form id="formOtimizacao" class="space-y-3 text-sm">
           <div>
@@ -62,7 +73,7 @@
         </form>
       </div>
 
-      <!-- Resultados e Gráfico -->
+      <!-- Resultados, Justificativa Matemática e Gráfico -->
       <div class="lg:col-span-2 space-y-6">
         <div id="painelResultado" class="hidden bg-white p-6 rounded-xl shadow-sm border border-slate-200">
           <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
@@ -84,11 +95,18 @@
             </div>
           </div>
 
-          <!-- Justificativa Matemática -->
-          <div class="bg-slate-50 p-4 rounded-lg border border-slate-200 text-xs font-mono space-y-1 mb-6">
-            <p><strong>Classificação:</strong> <span id="resClassif" class="text-emerald-700 font-bold"></span> (<span id="resFronteira"></span>)</p>
-            <p><strong>C''(v*):</strong> <span id="resD2"></span> &gt; 0 (Estritamente Convexo)</p>
-            <p><strong>C'(v) SymPy:</strong> <span id="resD1Expr"></span></p>
+          <!-- Seção Exigida: Como a solução foi escolhida -->
+          <div class="bg-indigo-50/70 p-5 rounded-xl border border-indigo-200 mb-6">
+            <h3 class="text-base font-bold text-indigo-950 mb-2 flex items-center gap-2">
+              📐 Como a solução foi escolhida
+            </h3>
+            <p id="textoExplicacao" class="text-sm text-slate-700 leading-relaxed mb-3"></p>
+            <div class="bg-white p-3.5 rounded-lg border border-indigo-100 text-xs font-mono space-y-1.5 text-slate-800">
+              <p><strong>1. Função Objetivo C(v):</strong> <span id="resFuncExpr"></span></p>
+              <p><strong>2. Critério da 1ª Derivada (C'(v) = 0):</strong> <span id="resD1Expr"></span> &rarr; Raiz crítica irrestrita: <span id="resVCritico" class="font-bold text-blue-700"></span></p>
+              <p><strong>3. Análise de Domínio [v_min, v_max]:</strong> <span id="resFronteira" class="font-semibold"></span> &rarr; Ponto ótimo adotado: <span id="resVOtimoSub" class="font-bold text-blue-800"></span></p>
+              <p><strong>4. Critério da 2ª Derivada (C''(v*)):</strong> <span id="resD2"></span> &gt; 0 &rarr; <span id="resClassif" class="text-emerald-700 font-bold"></span></p>
+            </div>
           </div>
 
           <canvas id="graficoCusto" height="110"></canvas>
@@ -134,6 +152,23 @@
       `).join('');
     }
 
+    document.getElementById('inputImportarJson').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const formData = new FormData();
+      formData.append('arquivo', file);
+
+      const resp = await fetch('/api/importar/json', { method: 'POST', body: formData });
+      const data = await resp.json();
+      if (resp.ok) {
+        alert(data.mensagem);
+        carregarHistorico();
+      } else {
+        alert("Erro na importação: " + data.detail);
+      }
+      e.target.value = "";
+    });
+
     document.getElementById('formOtimizacao').addEventListener('submit', async (e) => {
       e.preventDefault();
       const payload = {
@@ -165,10 +200,18 @@
       document.getElementById('resCusto').textContent = `R$ ${resultado.custo_total_otimo.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
       document.getElementById('resEconomia').textContent = `${resultado.economia_percentual}% (R$ ${resultado.economia_estimada.toLocaleString('pt-BR')})`;
       document.getElementById('resTempo').textContent = `${resultado.tempo_viagem_horas} h`;
-      document.getElementById('resClassif').textContent = resultado.classificacao;
-      document.getElementById('resFronteira').textContent = resultado.status_fronteira;
-      document.getElementById('resD2').textContent = resultado.valor_segunda_derivada;
+
+      // Preenchimento da seção "Como a solução foi escolhida"
+      document.getElementById('textoExplicacao').innerHTML = `
+        O motor simbólico (SymPy) derivou a função de custo total da rota <strong>${payload.rota_nome}</strong> e encontrou o ponto estacionário onde a taxa marginal de aumento do gasto com combustível iguala a economia marginal do custo fixo horário (<em>C'(v) = 0</em>). Como a segunda derivada avaliada em <strong>${resultado.v_otimo} nós</strong> é estritamente positiva (<strong>${resultado.valor_segunda_derivada} &gt; 0</strong>), confirma-se matematicamente que este é um <strong>ponto de mínimo global</strong> dentro do intervalo operacional permitido [${payload.v_min}, ${payload.v_max}] nós.
+      `;
+      document.getElementById('resFuncExpr').textContent = resultado.expressao_funcao;
       document.getElementById('resD1Expr').textContent = resultado.expressao_derivada_1;
+      document.getElementById('resVCritico').textContent = `${resultado.v_critico_irrestrito} nós`;
+      document.getElementById('resFronteira').textContent = resultado.status_fronteira;
+      document.getElementById('resVOtimoSub').textContent = `${resultado.v_otimo} nós`;
+      document.getElementById('resD2').textContent = resultado.valor_segunda_derivada;
+      document.getElementById('resClassif').textContent = resultado.classificacao;
 
       renderizarGrafico(resultado.curva_grafico, resultado.v_otimo, resultado.custo_total_otimo);
       carregarHistorico();

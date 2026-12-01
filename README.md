@@ -14,11 +14,11 @@ O **NavOpt** é uma aplicação full stack desenvolvida para apoiar a tomada de 
 
 - [Contexto e Fundamentação Científica](#-contexto-e-fundamentação-científica)
 - [Modelagem Matemática](#-modelagem-matemática)
-- [Arquitetura do Sistema](#-arquitetura-do-sistema)
-- [Requisitos e Instalação](#-requisitos-e-instalação)
-- [Como Executar](#-como-executar)
-- [Exemplos de Uso (API e Interface)](#-exemplos-de-uso-api-e-interface)
+- [Reproduzindo os Experimentos com SymPy](#-reproduzindo-os-experimentos-com-sympy)
+- [Importação e Exportação de Dados](#-importação-e-exportação-de-dados)
+- [Requisitos, Instalação e Execução](#-requisitos-instalação-e-execução)
 - [Estrutura de Arquivos e Banco de Dados](#-estrutura-de-arquivos-e-banco-de-dados)
+- [Originalidade e Integridade Acadêmica](#-originalidade-e-integridade-acadêmica)
 - [Licença](#-licença)
 
 ---
@@ -38,14 +38,8 @@ Este projeto baseia-se na literatura clássica e contemporânea de Pesquisa Oper
 ### Variável de Decisão e Domínio
 * $v$: Velocidade média de navegação (em nós), restrita ao domínio operacional fechado $[v_{\min}, v_{\max}]$, com $v_{\min} > 0$.
 
-### Parâmetros de Entrada
-* $D$: Distância da rota (milhas náuticas — MN).
-* $P_c$: Preço unitário do combustível (R$/L ou R$/t).
-* $k$: Coeficiente específico de consumo da embarcação, calibrado a partir de um ponto de referência $(v_0, F_0)$ dado por $k = \frac{F_0}{v_0^3}$.
-* $C_f$: Custo operacional fixo por hora de viagem (R$/h).
-
 ### Função Objetivo e Derivadas
-O custo total da viagem $C(v)$ é a soma do custo de combustível (proporcional a $v^2$ na viagem total) e do custo fixo temporal (inversamente proporcional a $v$):
+O custo total da viagem $C(v)$ é a soma do custo de combustível e do custo fixo temporal:
 
 $$C(v) = k \cdot D \cdot P_c \cdot v^2 + \frac{C_f \cdot D}{v}$$
 
@@ -54,133 +48,106 @@ $$C(v) = k \cdot D \cdot P_c \cdot v^2 + \frac{C_f \cdot D}{v}$$
 
 2. **Segunda Derivada (Condição Suficiente / Classificação):**
    $$C''(v) = 2 \cdot k \cdot D \cdot P_c + \frac{2 \cdot C_f \cdot D}{v^3}$$
-   Como $k, D, P_c, C_f, v > 0$, verifica-se que **$C''(v) > 0$** em todo o domínio, garantindo que $C(v)$ é estritamente convexa e que $v^*$ é um **mínimo global único** (sujeito apenas às restrições de fronteira $v_{\min}$ e $v_{\max}$).
+   Como $k, D, P_c, C_f, v > 0$, verifica-se que **$C''(v) > 0$** em todo o domínio, garantindo que $C(v)$ é estritamente convexa e que $v^*$ é um **mínimo global único** (sujeito às fronteiras $v_{\min}$ e $v_{\max}$).
 
 ---
 
-## 🏗️ Arquitetura do Sistema
+## 🔬 Reproduzindo os Experimentos com SymPy
 
-* **Back-end:** Python com **FastAPI** (API RESTful e documentação OpenAPI/Swagger), **Pydantic** (validação de tipos e regras de domínio) e **SymPy** (diferenciação simbólica e resolução algébrica).
-* **Banco de Dados:** **SQLite** (`data/otimizacao_rotas.db`) para persistência do histórico de simulações e recuperação de parâmetros em formato JSON.
-* **Front-end:** Interface web responsiva em HTML5, Tailwind CSS e **Chart.js** para visualização interativa da curva de custo $C(v)$ e comparação de cenários.
-* **Observabilidade:** Registro contínuo de eventos e exceções no arquivo `app.log`.
+Além da interface web, é possível reproduzir os três cenários de validação diretamente no terminal Python utilizando o motor simbólico `backend/optimizer.py`:
+
+    cd backend
+    python -c "
+    from optimizer import calcular_otimizacao
+
+    cenarios = [
+        {'rota_nome': 'Belém - Santarém (Padrão)', 'distancia': 480, 'preco_combustivel': 5.80, 'consumo_ref': 180, 'velocidade_ref': 12, 'custo_fixo_hora': 850, 'v_min': 6, 'v_max': 14},
+        {'rota_nome': 'Belém - Manaus (Diesel Alto)', 'distancia': 850, 'preco_combustivel': 7.10, 'consumo_ref': 210, 'velocidade_ref': 12, 'custo_fixo_hora': 900, 'v_min': 6, 'v_max': 14},
+        {'rota_nome': 'Barcarena - Macapá (Urgente)', 'distancia': 310, 'preco_combustivel': 5.60, 'consumo_ref': 160, 'velocidade_ref': 11, 'custo_fixo_hora': 1800, 'v_min': 6, 'v_max': 13}
+    ]
+
+    for c in cenarios:
+        res = calcular_otimizacao(c)
+        print(f\"{c['rota_nome']} -> v* = {res['v_otimo']} nós | Custo Ótimo: R$ {res['custo_total_otimo']} | Economia: {res['economia_percentual']}% | C''(v*) = {res['valor_segunda_derivada']}\")
+    "
 
 ---
 
-## ⚙️ Requisitos e Instalação
+## 🔄 Importação e Exportação de Dados
 
-### Pré-requisitos
-* **Python 3.10** ou superior instalado.
-* Gerenciador de pacotes `pip`.
+O sistema oferece persistência em SQLite (`data/otimizacao_rotas.db`) e suporte nativo para intercâmbio de dados:
 
-### Passo a Passo de Instalação
+### 1. Exportação de Histórico (`CSV`)
+* **Pela Interface Web:** Clique no botão **⬇ Exportar Dados (CSV)** no cabeçalho superior.
+* **Via API / Terminal:**
 
-1. **Clone este repositório:**
+      curl -O -J "http://127.0.0.1:8000/api/exportar/csv"
 
-       git clone https://github.com/seu-usuario/otimizacao-velocidade-naval.git
-       cd otimizacao-velocidade-naval
+### 2. Importação de Cenários em Lote (`JSON`)
+* **Pela Interface Web:** Clique em **⬆ Importar Cenários (JSON)** e selecione um arquivo `.json` contendo uma lista de rotas.
+* **Formato esperado do arquivo (`cenarios_teste.json`):**
 
-2. **(Opcional, recomendado) Crie e ative um ambiente virtual:**
+      [
+        {
+          "rota_nome": "Santarém - Óbidos",
+          "distancia": 75,
+          "preco_combustivel": 6.10,
+          "consumo_ref": 175,
+          "velocidade_ref": 12,
+          "custo_fixo_hora": 820,
+          "v_min": 6,
+          "v_max": 14
+        }
+      ]
 
-       python -m venv venv
-       # No Windows:
-       venv\Scripts\activate
-       # No Linux/macOS:
-       source venv/bin/activate
+* **Via API / Terminal:**
 
-3. **Instale as dependências do back-end:**
+      curl -X POST "http://127.0.0.1:8000/api/importar/json" \
+        -F "arquivo=@cenarios_teste.json"
+
+---
+
+## ⚙️ Requisitos, Instalação e Execução
+
+1. **Instale as dependências (Python 3.10+):**
 
        cd backend
        pip install -r requirements.txt
 
----
-
-## 🚀 Como Executar
-
-1. Dentro da pasta `backend/`, inicie o servidor Uvicorn:
+2. **Inicie o servidor FastAPI:**
 
        uvicorn main:app --reload
 
-2. Acesse no navegador:
-   * **Aplicação Web (Interface do Usuário):** `http://127.0.0.1:8000`
-   * **Documentação Interativa da API (Swagger UI):** `http://127.0.0.1:8000/docs`
-
----
-
-## 💡 Exemplos de Uso (API e Interface)
-
-### 1. Pela Interface Web
-Preencha os dados da rota (ex.: *Belém – Santarém*, $D = 480\text{ MN}$, Diesel a R$ 5,80/L, Consumo de $180\text{ L/h}$ a $12\text{ nós}$, Custo fixo de R$ 850/h) e clique em **Calcular Velocidade Ótima**. O sistema exibirá $v^* \approx 9,59\text{ nós}$, a economia percentual em relação à velocidade máxima e o gráfico da curva convexa.
-
-### 2. Via Requisição HTTP (`POST /api/otimizar`)
-
-    curl -X POST "http://127.0.0.1:8000/api/otimizar" \
-      -H "Content-Type: application/json" \
-      -d '{
-        "rota_nome": "Belém - Manaus",
-        "distancia": 850,
-        "preco_combustivel": 7.10,
-        "consumo_ref": 210,
-        "velocidade_ref": 12,
-        "custo_fixo_hora": 900,
-        "v_min": 6,
-        "v_max": 14
-      }'
-
-**Exemplo de Resposta JSON:**
-
-    {
-      "id": 1,
-      "resultado": {
-        "k_calibrado": 0.121528,
-        "v_critico_irrestrito": 8.05,
-        "v_otimo": 8.05,
-        "status_fronteira": "Ponto interior (ótimo irrestrito)",
-        "valor_segunda_derivada": 6437.33,
-        "classificacao": "Mínimo Global (C''(v*) > 0)",
-        "custo_total_otimo": 142581.42,
-        "custo_velocidade_maxima": 198431.79,
-        "economia_estimada": 55850.37,
-        "economia_percentual": 28.15,
-        "tempo_viagem_horas": 105.59
-      }
-    }
+3. **Acesse no navegador:**
+   * **Interface Web (inclui a seção "Como a solução foi escolhida"):** `http://127.0.0.1:8000`
+   * **Documentação Swagger UI:** `http://127.0.0.1:8000/docs`
 
 ---
 
 ## 📂 Estrutura de Arquivos e Banco de Dados
 
-### Estrutura de Diretórios
-
     otimizacao-velocidade-naval/
     ├── backend/
-    │   ├── main.py              # Rotas FastAPI, logs e servidor de arquivos estáticos
+    │   ├── main.py              # API FastAPI, logs, importação JSON e exportação CSV
     │   ├── optimizer.py         # Motor matemático simbólico com SymPy e NumPy
-    │   ├── database.py          # Inicialização e consultas ao banco SQLite
-    │   ├── schemas.py           # Validação de entrada e domínio com Pydantic
-    │   └── requirements.txt     # Lista de dependências Python
+    │   ├── database.py          # Persistência e consultas SQLite
+    │   ├── schemas.py           # Validação de domínio com Pydantic
+    │   └── requirements.txt     # Dependências do projeto
     ├── frontend/
-    │   └── index.html           # Interface web (Tailwind CSS + Chart.js)
+    │   └── index.html           # Interface web + seção "Como a solução foi escolhida" + Chart.js
     ├── data/
-    │   └── otimizacao_rotas.db  # Banco SQLite (criado automaticamente na 1ª execução)
-    ├── app.log                  # Arquivo de logs de operação e erros
-    └── README.md                # Documentação do projeto
+    │   └── otimizacao_rotas.db  # Banco SQLite gerado automaticamente
+    ├── app.log                  # Logs de execução e auditoria
+    └── README.md                # Documentação completa
 
-### Schema do Banco de Dados (`SQLite`)
-O banco `data/otimizacao_rotas.db` possui a tabela `simulacoes`, criada automaticamente na inicialização:
+---
 
-| Coluna | Tipo | Descrição |
-| :--- | :--- | :--- |
-| `id` | `INTEGER PRIMARY KEY` | Identificador único autoincremental da simulação |
-| `data_hora` | `TEXT` | Timestamp (`YYYY-MM-DD HH:MM:SS`) da execução |
-| `rota_nome` | `TEXT` | Nome identificador da rota analisada |
-| `parametros_json` | `TEXT` | Objeto JSON contendo todos os parâmetros de entrada |
-| `v_otimo` | `REAL` | Velocidade ótima calculada ($v^*$) em nós |
-| `custo_total_otimo` | `REAL` | Custo mínimo total da viagem em R$ |
-| `economia_percentual` | `REAL` | Economia percentual obtida frente à velocidade máxima |
+## 🎓 Originalidade e Integridade Acadêmica
+
+Este projeto foi desenvolvido originalmente para a disciplina de Cálculo Diferencial, integrando modelagem matemática analítica e engenharia de software. Todo o código-fonte (`backend/` e `frontend/`), a calibração dos cenários operacionais e a implementação simbólica via SymPy foram estruturados especificamente para este estudo. As referências científicas utilizadas na formulação da lei cúbica de consumo e na função de custo operacional (Ronen, 1982; Psaraftis & Kontovas, 2013) estão devidamente citadas na documentação e no relatório técnico, respeitando integralmente as diretrizes de integridade acadêmica e direitos autorais.
 
 ---
 
 ## 📄 Licença
 
-Este projeto está licenciado sob a **Licença MIT** — consulte o arquivo `LICENSE` para mais detalhes.
+Este projeto está licenciado sob a **Licença MIT**.
