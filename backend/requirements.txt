@@ -3,3 +3,4 @@ uvicorn
 sympy
 pydantic
 numpy
+python-multipart
