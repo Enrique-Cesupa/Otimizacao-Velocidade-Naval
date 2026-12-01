@@ -110,7 +110,7 @@ $$C(v) = k \cdot D \cdot P_c \cdot v^2 + \frac{C_f \cdot D}{v}$$
 ## 💡 Exemplos de Uso (API e Interface)
 
 ### 1. Pela Interface Web
-Preencha os dados da rota (ex.: *Belém – Santarém*, $D = 480\text{ MN}$, Diesel a $\text{R\$ } 5,80/\text{L}$, Consumo de $180\text{ L/h}$ a $12\text{ nós}$, Custo fixo de $\text{R\$ } 850/\text{h}$) e clique em **Calcular Velocidade Ótima**. O sistema exibirá $v^* \approx 9,59\text{ nós}$, a economia percentual em relação à velocidade máxima e o gráfico da curva convexa.
+Preencha os dados da rota (ex.: *Belém – Santarém*, $D = 480\text{ MN}$, Diesel a R$ 5,80/L, Consumo de $180\text{ L/h}$ a $12\text{ nós}$, Custo fixo de R$ 850/h) e clique em **Calcular Velocidade Ótima**. O sistema exibirá $v^* \approx 9,59\text{ nós}$, a economia percentual em relação à velocidade máxima e o gráfico da curva convexa.
 
 ### 2. Via Requisição HTTP (`POST /api/otimizar`)
 
