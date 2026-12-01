@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>NavOpt - Otimização de Velocidade Naval</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans">
+  <div class="max-w-6xl mx-auto p-6">
+    <header class="mb-8 border-b pb-4">
+      <h1 class="text-3xl font-bold text-slate-900">NavOpt — Otimização de Velocidade de Navegação</h1>
+      <p class="text-slate-600">Decisão baseada em Cálculo Diferencial (SymPy) para redução de custos operacionais e combustível.</p>
+    </header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Formulário -->
+      <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+        <h2 class="text-lg font-semibold mb-4 text-blue-900">Parâmetros da Viagem</h2>
+        <form id="formOtimizacao" class="space-y-3 text-sm">
+          <div>
+            <label class="block font-medium">Nome da Rota</label>
+            <input type="text" id="rota_nome" value="Belém - Santarém" required class="w-full border rounded p-2">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block font-medium">Distância (MN)</label>
+              <input type="number" step="any" id="distancia" value="480" required class="w-full border rounded p-2">
+            </div>
+            <div>
+              <label class="block font-medium">Preço Comb. (R$/L)</label>
+              <input type="number" step="any" id="preco_combustivel" value="5.80" required class="w-full border rounded p-2">
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block font-medium">Consumo Ref. (L/h)</label>
+              <input type="number" step="any" id="consumo_ref" value="180" required class="w-full border rounded p-2">
+            </div>
+            <div>
+              <label class="block font-medium">Vel. Ref. (nós)</label>
+              <input type="number" step="any" id="velocidade_ref" value="12" required class="w-full border rounded p-2">
+            </div>
+          </div>
+          <div>
+            <label class="block font-medium">Custo Fixo Operacional (R$/h)</label>
+            <input type="number" step="any" id="custo_fixo_hora" value="850" required class="w-full border rounded p-2">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block font-medium">Vel. Mínima (nós)</label>
+              <input type="number" step="any" id="v_min" value="6" required class="w-full border rounded p-2">
+            </div>
+            <div>
+              <label class="block font-medium">Vel. Máxima (nós)</label>
+              <input type="number" step="any" id="v_max" value="14" required class="w-full border rounded p-2">
+            </div>
+          </div>
+          <button type="submit" class="w-full bg-blue-700 hover:bg-blue-800 text-white font-semibold py-2.5 rounded-lg transition">
+            Calcular Velocidade Ótima
+          </button>
+        </form>
+      </div>
+
+      <!-- Resultados e Gráfico -->
+      <div class="lg:col-span-2 space-y-6">
+        <div id="painelResultado" class="hidden bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+            <div class="bg-blue-50 p-3 rounded-lg border border-blue-100">
+              <span class="text-xs text-blue-700 font-semibold uppercase">Velocidade Ótima (v*)</span>
+              <p id="resV" class="text-2xl font-bold text-blue-950">-</p>
+            </div>
+            <div class="bg-emerald-50 p-3 rounded-lg border border-emerald-100">
+              <span class="text-xs text-emerald-700 font-semibold uppercase">Custo Total Ótimo</span>
+              <p id="resCusto" class="text-2xl font-bold text-emerald-950">-</p>
+            </div>
+            <div class="bg-amber-50 p-3 rounded-lg border border-amber-100">
+              <span class="text-xs text-amber-700 font-semibold uppercase">Economia vs Vel. Máx</span>
+              <p id="resEconomia" class="text-2xl font-bold text-amber-950">-</p>
+            </div>
+            <div class="bg-slate-50 p-3 rounded-lg border border-slate-200">
+              <span class="text-xs text-slate-600 font-semibold uppercase">Tempo de Viagem</span>
+              <p id="resTempo" class="text-2xl font-bold text-slate-900">-</p>
+            </div>
+          </div>
+
+          <!-- Justificativa Matemática -->
+          <div class="bg-slate-50 p-4 rounded-lg border border-slate-200 text-xs font-mono space-y-1 mb-6">
+            <p><strong>Classificação:</strong> <span id="resClassif" class="text-emerald-700 font-bold"></span> (<span id="resFronteira"></span>)</p>
+            <p><strong>C''(v*):</strong> <span id="resD2"></span> &gt; 0 (Estritamente Convexo)</p>
+            <p><strong>C'(v) SymPy:</strong> <span id="resD1Expr"></span></p>
+          </div>
+
+          <canvas id="graficoCusto" height="110"></canvas>
+        </div>
+
+        <!-- Histórico SQLite -->
+        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+          <h2 class="text-lg font-semibold mb-3 text-slate-800">Histórico de Simulações Salvas (SQLite)</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-50 text-slate-600 border-b">
+                <tr>
+                  <th class="py-2 px-3">Data/Hora</th>
+                  <th class="py-2 px-3">Rota</th>
+                  <th class="py-2 px-3">v* (nós)</th>
+                  <th class="py-2 px-3">Custo Ótimo</th>
+                  <th class="py-2 px-3">Economia</th>
+                </tr>
+              </thead>
+              <tbody id="tabelaHistorico" class="divide-y"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let chartInstance = null;
+
+    async function carregarHistorico() {
+      const resp = await fetch('/api/historico');
+      const data = await resp.json();
+      const tbody = document.getElementById('tabelaHistorico');
+      tbody.innerHTML = data.historico.map(item => `
+        <tr>
+          <td class="py-2 px-3 text-slate-500">${item.data_hora}</td>
+          <td class="py-2 px-3 font-medium">${item.rota_nome}</td>
+          <td class="py-2 px-3 text-blue-700 font-semibold">${item.v_otimo} nós</td>
+          <td class="py-2 px-3">R$ ${item.custo_total_otimo.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
+          <td class="py-2 px-3 text-emerald-600 font-semibold">${item.economia_percentual}%</td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('formOtimizacao').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        rota_nome: document.getElementById('rota_nome').value,
+        distancia: parseFloat(document.getElementById('distancia').value),
+        preco_combustivel: parseFloat(document.getElementById('preco_combustivel').value),
+        consumo_ref: parseFloat(document.getElementById('consumo_ref').value),
+        velocidade_ref: parseFloat(document.getElementById('velocidade_ref').value),
+        custo_fixo_hora: parseFloat(document.getElementById('custo_fixo_hora').value),
+        v_min: parseFloat(document.getElementById('v_min').value),
+        v_max: parseFloat(document.getElementById('v_max').value),
+      };
+
+      const resp = await fetch('/api/otimizar', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+
+      if (!resp.ok) {
+        const err = await resp.json();
+        alert("Erro de validação: " + JSON.stringify(err.detail));
+        return;
+      }
+
+      const { resultado } = await resp.json();
+      document.getElementById('painelResultado').classList.remove('hidden');
+      document.getElementById('resV').textContent = `${resultado.v_otimo} nós`;
+      document.getElementById('resCusto').textContent = `R$ ${resultado.custo_total_otimo.toLocaleString('pt-BR', {minimumFractionDigits: 2})}`;
+      document.getElementById('resEconomia').textContent = `${resultado.economia_percentual}% (R$ ${resultado.economia_estimada.toLocaleString('pt-BR')})`;
+      document.getElementById('resTempo').textContent = `${resultado.tempo_viagem_horas} h`;
+      document.getElementById('resClassif').textContent = resultado.classificacao;
+      document.getElementById('resFronteira').textContent = resultado.status_fronteira;
+      document.getElementById('resD2').textContent = resultado.valor_segunda_derivada;
+      document.getElementById('resD1Expr').textContent = resultado.expressao_derivada_1;
+
+      renderizarGrafico(resultado.curva_grafico, resultado.v_otimo, resultado.custo_total_otimo);
+      carregarHistorico();
+    });
+
+    function renderizarGrafico(curva, vOtimo, custoOtimo) {
+      const ctx = document.getElementById('graficoCusto').getContext('2d');
+      if (chartInstance) chartInstance.destroy();
+
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: curva.map(p => p.v),
+          datasets: [{
+            label: 'Custo Total da Viagem C(v) [R$]',
+            data: curva.map(p => p.custo),
+            borderColor: '#1d4ed8',
+            backgroundColor: 'rgba(29, 78, 216, 0.1)',
+            tension: 0.3,
+            fill: true
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            title: { display: true, text: `Curva de Custo Total vs Velocidade (Ponto Ótimo: ${vOtimo} nós)` }
+          },
+          scales: {
+            x: { title: { display: true, text: 'Velocidade (nós)' } },
+            y: { title: { display: true, text: 'Custo Total (R$)' } }
+          }
+        }
+      });
+    }
+
+    carregarHistorico();
+  </script>
+</body>
+</html>
